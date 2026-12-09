@@ -32,6 +32,13 @@
       "groupName": "Python dependencies"
     },
     {
+      // Contrib packages are only published as prereleases, and each SDK
+      // minor requires the matching contrib minor. Without this, Renovate
+      // only updates within the current prerelease series (e.g. 0.66bN).
+      "matchPackageNames": ["opentelemetry-instrumentation*"],
+      "ignoreUnstable": false
+    },
+    {
       "matchCategories": ["rust"],
       "groupName": "Rust dependencies",
       "rangeStrategy": "bump"
