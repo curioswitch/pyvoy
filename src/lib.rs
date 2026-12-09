@@ -216,12 +216,13 @@ fn parse_forwarded_allow_ips_config(filter_config: &Yaml) -> Option<forwarded::T
     Some(forwarded::TrustedProxies::Cidrs(cidrs.into_boxed_slice()))
 }
 
-/// Parses the sampler of Envoy's tracer, which is unset when tracing is
-/// disabled. Returns None on invalid config.
-fn parse_trace_sampler_config(filter_config: &Yaml) -> Option<Option<tracecontext::TraceSampler>> {
+/// Parses the sampler of Envoy's tracer, defaulting to the sampling of an
+/// OpenTelemetry tracer with no sampler configured. Returns None on invalid
+/// config.
+fn parse_trace_sampler_config(filter_config: &Yaml) -> Option<tracecontext::TraceSampler> {
     let value = &filter_config["trace_sampler"];
     if value.is_badvalue() {
-        return Some(None);
+        return Some(tracecontext::TraceSampler::default());
     }
     let parent_based = value["parent_based"].as_bool().unwrap_or(false);
     let ratio = &value["ratio"];
@@ -243,10 +244,10 @@ fn parse_trace_sampler_config(filter_config: &Yaml) -> Option<Option<tracecontex
             }
         }
     };
-    Some(Some(tracecontext::TraceSampler {
+    Some(tracecontext::TraceSampler {
         parent_based,
         ratio,
-    }))
+    })
 }
 
 fn new_http_filter_config_fn<EC: EnvoyHttpFilterConfig, EHF: EnvoyHttpFilter>(

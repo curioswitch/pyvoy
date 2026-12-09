@@ -112,6 +112,13 @@ When traces are exported, Envoy starts a server span for each request and applic
 the `traceparent` request header. Instrumentation such as `opentelemetry-instrumentation-asgi` then continues the
 trace from Envoy's span without any extra configuration.
 
+This also applies to tracing configured directly in a customized Envoy config, such as the `envoy.tracers.opentelemetry`
+tracer in the HTTP connection manager. Envoy does not expose whether its span is sampled, so pyvoy assumes the
+tracer's default sampling, following a sampled `traceparent` flag and otherwise sampling every request. If the tracer
+configures a sampler, set the same sampler in the pyvoy filter config's `trace_sampler` field, which
+`--print-envoy-config` shows with the `OTEL_*` variables set, for example `{"parent_based": true, "ratio": 100000}`
+for `parentbased_traceidratio` with a ratio of 0.1.
+
 Envoy's stats are exported as metrics with an `envoy.` prefix, for example `envoy.http.downstream_rq_total` and
 `envoy.http.downstream_rq_time`, with Envoy's stat tags as attributes.
 

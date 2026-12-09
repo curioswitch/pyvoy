@@ -16,6 +16,18 @@ pub(crate) struct TraceSampler {
     pub(crate) ratio: Option<u64>,
 }
 
+impl Default for TraceSampler {
+    /// Matches Envoy's OpenTelemetry tracer with no sampler configured, which
+    /// follows a propagated sampled flag and otherwise the connection manager's
+    /// tracing decision, which samples every request by default.
+    fn default() -> Self {
+        Self {
+            parent_based: true,
+            ratio: None,
+        }
+    }
+}
+
 impl TraceSampler {
     fn sampled(&self, trace_id: &str, parent_sampled: Option<bool>) -> bool {
         if self.parent_based
@@ -55,6 +67,11 @@ pub(crate) fn propagate_active_span<EHF: EnvoyHttpFilter>(
     let (Some(trace_id), Some(span_id)) = (span.get_trace_id(), span.get_span_id()) else {
         return;
     };
+    // Tracers other than OpenTelemetry, such as Zipkin with its default 64-bit
+    // trace IDs, may have IDs that a traceparent cannot carry.
+    if !is_hex_id(&trace_id, 32) || !is_hex_id(&span_id, 16) {
+        return;
+    }
     let parent_sampled = envoy_filter
         .get_request_header_value("traceparent")
         .and_then(|traceparent| parent_sampled(traceparent.as_slice(), &trace_id));
@@ -70,6 +87,13 @@ pub(crate) fn propagate_active_span<EHF: EnvoyHttpFilter>(
     };
     let traceparent = format!("00-{trace_id}-{span_id}-{flags}");
     envoy_filter.set_request_header("traceparent", traceparent.as_bytes());
+}
+
+/// Returns whether id is a valid traceparent ID of len lowercase hex digits.
+fn is_hex_id(id: &str, len: usize) -> bool {
+    id.len() == len
+        && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && id.bytes().any(|b| b != b'0')
 }
 
 /// Returns the sampled flag of the traceparent header when Envoy's span
@@ -132,6 +156,17 @@ mod tests {
         };
         assert!(always_on.sampled(TRACE_ID, None));
         assert!(!always_on.sampled(TRACE_ID, Some(false)));
+    }
+
+    #[test]
+    fn hex_ids() {
+        assert!(is_hex_id(TRACE_ID, 32));
+        assert!(is_hex_id("00f067aa0ba902b7", 16));
+        // Zipkin's default 64-bit trace IDs.
+        assert!(!is_hex_id("a3ce929d0e0e4736", 32));
+        assert!(!is_hex_id(&TRACE_ID.to_uppercase(), 32));
+        assert!(!is_hex_id("0000000000000000", 16));
+        assert!(!is_hex_id("1234567890123456789", 16));
     }
 
     #[test]

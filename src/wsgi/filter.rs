@@ -18,7 +18,7 @@ use crate::types::*;
 pub struct Config {
     executor: Executor,
     enable_http_client: bool,
-    trace_sampler: Option<TraceSampler>,
+    trace_sampler: TraceSampler,
     trusted_proxies: Arc<TrustedProxies>,
 }
 
@@ -29,7 +29,7 @@ impl Config {
         constants: Arc<Constants>,
         worker_threads: usize,
         enable_http_client: bool,
-        trace_sampler: Option<TraceSampler>,
+        trace_sampler: TraceSampler,
         trusted_proxies: TrustedProxies,
     ) -> Option<Self> {
         let (module, attr) = app.split_once(":").unwrap_or((app, "app"));
@@ -82,7 +82,7 @@ impl<EHF: EnvoyHttpFilter> HttpFilterConfig<EHF> for Config {
 
 struct Filter {
     executor: Executor,
-    trace_sampler: Option<TraceSampler>,
+    trace_sampler: TraceSampler,
     trusted_proxies: Arc<TrustedProxies>,
 
     request_closed: Cell<bool>,
@@ -114,9 +114,7 @@ impl<EHF: EnvoyHttpFilter> HttpFilter<EHF> for Filter {
         envoy_filter: &mut EHF,
         end_of_stream: bool,
     ) -> abi::envoy_dynamic_module_type_on_http_filter_request_headers_status {
-        if let Some(trace_sampler) = &self.trace_sampler {
-            propagate_active_span(envoy_filter, trace_sampler);
-        }
+        propagate_active_span(envoy_filter, &self.trace_sampler);
         let scope = new_scope(envoy_filter, &self.trusted_proxies);
 
         self.executor.execute_app(

@@ -38,7 +38,7 @@ pub struct Config {
     executor: python::Executor,
     handles: Option<ExecutorHandles>,
     enable_http_client: bool,
-    trace_sampler: Option<TraceSampler>,
+    trace_sampler: TraceSampler,
     trusted_proxies: Arc<TrustedProxies>,
     websocket: Option<Arc<websocket::Config>>,
 }
@@ -53,7 +53,7 @@ impl Config {
         enable_lifespan: Option<bool>,
         loop_kind: LoopKind,
         enable_http_client: bool,
-        trace_sampler: Option<TraceSampler>,
+        trace_sampler: TraceSampler,
         trusted_proxies: TrustedProxies,
         websocket: Option<WebSocketSettings>,
     ) -> Option<Self> {
@@ -150,7 +150,7 @@ impl<EHF: EnvoyHttpFilter> HttpFilterConfig<EHF> for Config {
 
 struct Filter {
     executor: python::Executor,
-    trace_sampler: Option<TraceSampler>,
+    trace_sampler: TraceSampler,
     trusted_proxies: Arc<TrustedProxies>,
 
     request_closed: Cell<bool>,
@@ -190,9 +190,7 @@ impl<EHF: EnvoyHttpFilter> HttpFilter<EHF> for Filter {
             .get_request_header_value("te")
             .map(|v| v.as_slice() == b"trailers")
             .unwrap_or(false);
-        if let Some(trace_sampler) = &self.trace_sampler {
-            propagate_active_span(envoy_filter, trace_sampler);
-        }
+        propagate_active_span(envoy_filter, &self.trace_sampler);
         let scope = new_scope(envoy_filter, &self.trusted_proxies);
 
         if let Some(config) = &self.websocket_config

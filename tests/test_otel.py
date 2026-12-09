@@ -322,6 +322,70 @@ async def test_wsgi(collector: _Collector, client: Client) -> None:
     assert result["traceparent"] == f"00-{trace_id}-{envoy_span.span_id.hex()}-01"
 
 
+class _HandWrittenTracingServer(_FastFlushServer):
+    """A server configured like a hand-written Envoy config, which enables
+    Envoy's tracer without a sampler or pyvoy's trace_sampler field.
+    """
+
+    def get_envoy_config(self) -> dict:
+        config = super().get_envoy_config()
+        _strip_samplers(config)
+        return config
+
+
+def _strip_samplers(node: object) -> None:
+    if isinstance(node, list):
+        for child in node:
+            _strip_samplers(child)
+        return
+    if not isinstance(node, dict):
+        return
+    if node.get("filter_name") == "pyvoy":
+        filter_config = node["filter_config"]
+        value = json.loads(filter_config["value"])
+        del value["trace_sampler"]
+        filter_config["value"] = json.dumps(value)
+    if node.get("name") == "envoy.tracers.opentelemetry":
+        del node["typed_config"]["sampler"]
+    for child in node.values():
+        _strip_samplers(child)
+
+
+@pytest.mark.asyncio
+async def test_without_trace_sampler(collector: _Collector, client: Client) -> None:
+    async with _HandWrittenTracingServer(
+        "tests.apps.asgi.otel", env=_exporter_env(collector), stderr=None
+    ) as server:
+        assert "trace_sampler" not in json.dumps(server.get_envoy_config())
+        response = await client.get(f"http://localhost:{server.listener_port}/")
+        assert response.status == 200, response.text()
+        new_trace = json.loads(response.content)
+        assert new_trace["traceparent"] is not None
+
+        trace_id = secrets.token_hex(16)
+        response = await client.get(
+            f"http://localhost:{server.listener_port}/",
+            headers=(("traceparent", f"00-{trace_id}-00f067aa0ba902b7-00"),),
+        )
+        assert response.status == 200, response.text()
+        unsampled = json.loads(response.content)
+
+        envoy_span = await _eventually(
+            lambda: collector.spans().get(new_trace["trace_id"])
+        )
+    # The application continues the trace from Envoy's span.
+    assert (
+        new_trace["traceparent"]
+        == f"00-{new_trace['trace_id']}-{envoy_span.span_id.hex()}-01"
+    )
+    assert new_trace["parent_span_id"] == envoy_span.span_id.hex()
+    # Envoy's tracer follows an unsampled parent, and so does the application.
+    assert unsampled["trace_id"] == trace_id
+    assert unsampled["traceparent"].endswith("-00")
+    assert not unsampled["sampled"]
+    assert trace_id not in collector.spans()
+
+
 @pytest.mark.asyncio
 async def test_metrics(collector: _Collector, client: Client) -> None:
     async with PyvoyServer(
