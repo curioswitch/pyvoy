@@ -52,7 +52,7 @@ dev = [
   "granian==2.8.10",
   "gunicorn==27.0.1",
   "h2==4.4.1",
-  "h2corn==2.0.0",
+  "h2corn==6.0.0",
   "hypercorn==0.18.0",
   "kosoku==0.1.0",
   "opentelemetry-instrumentation-asgi==0.67b1",
