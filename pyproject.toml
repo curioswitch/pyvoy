@@ -76,7 +76,7 @@ dev = [
   "zuvloop==0.0.22; python_version >= '3.14'",
 ]
 
-docs = ["mkdocstrings-python==2.0.12", "zensical==0.1.7"]
+docs = ["mkdocstrings-python==2.0.12", "zensical==0.1.8"]
 
 [build-system]
 requires = ["maturin>=1.12,<2.0"]
